@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+case ${1:-} in
+    -h|--help)
+        echo 'Usage: reset-cinnamon-settings'
+        echo 'Reset your Cinnamon interface, WM preferences and theme to defaults.'
+        echo 'Run deliberately inside your graphical session, without sudo. Not called by installers.'
+        exit 0 ;;
+    '') ;;
+    *) echo 'Usage: reset-cinnamon-settings' >&2; exit 2 ;;
+esac
+(($# == 0)) || { echo 'Unexpected arguments' >&2; exit 2; }
+((EUID != 0)) || { echo 'Run as your normal user, not through sudo.' >&2; exit 1; }
+
+# rc is assigned inside the trap, not before it is registered.
+# shellcheck disable=SC2154
+trap 'rc=$?; echo "ERROR: ${BASH_SOURCE[0]}:${LINENO}: ${BASH_COMMAND} exited with status ${rc}" >&2; exit ${rc}' ERR
+trap 'echo "Interrupted" >&2; exit 130' INT
+
+main() {
+    gsettings reset-recursively org.cinnamon.desktop.interface
+    gsettings reset-recursively org.cinnamon.desktop.wm.preferences
+    gsettings reset-recursively org.cinnamon.theme
+}
+
+main "$@"
+

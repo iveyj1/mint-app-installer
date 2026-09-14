@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+case ${1:-} in
+    -h|--help)
+        echo 'Usage: install-mint-apps'
+        echo 'Personal Mint provisioning (packages, external repositories and user tools).'
+        echo 'Run as your normal user; invokes sudo. Review README.md before running.'
+        exit 0 ;;
+    '') ;;
+    *) echo 'Usage: install-mint-apps' >&2; exit 2 ;;
+esac
+(($# == 0)) || { echo 'Unexpected arguments' >&2; exit 2; }
+((EUID != 0)) || { echo 'Run as your normal user, not through sudo.' >&2; exit 1; }
+# shellcheck source=/dev/null
+. /etc/os-release
+[[ ${ID:-} == linuxmint ]] || { echo 'This installer is for Linux Mint.' >&2; exit 1; }
+
+set -E
+trap 'echo "install-mint-apps: line $LINENO failed (exit $?)" >&2' ERR
+trap 'echo "Cleaning up..."; trap - SIGINT; kill -INT $$' SIGINT
+
+update_fdfind() {
+    # Debian calls it fdfind; upstream's fd-musl package installs fd.
+    local command installed
+    command=$(command -v fd || command -v fdfind || true)
+    installed=$([ -z "$command" ] || "$command" --version)
+    INSTALLED_VERSION=$(printf '%s\n' "$installed" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "0.0.0")
+
+    # Define target version
+    TARGET_VERSION="10.3.0"
+
+    # Compare versions using dpkg --compare-versions (Debian/Ubuntu)
+    if dpkg --compare-versions "$INSTALLED_VERSION" ge "$TARGET_VERSION"; then
+        echo "fdfind version $INSTALLED_VERSION is up to date."
+    else
+        echo "Installing fdfind version $TARGET_VERSION..."
+        [[ $(dpkg --print-architecture) == amd64 ]] || {
+            echo 'The pinned fd-musl download currently supports amd64 only.' >&2; return 1;
+        }
+        (
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fL -o "$tmp/fd-musl.deb" \
+                "https://github.com/sharkdp/fd/releases/download/v$TARGET_VERSION/fd-musl_${TARGET_VERSION}_amd64.deb"
+            # apt resolves dependencies/conflicts; no downloads in the checkout.
+            sudo apt-get install -y "$tmp/fd-musl.deb"
+        )
+    fi
+}
+# Wezterm
+curl -fsSL https://apt.fury.io/wez/gpg.key | sudo gpg --yes --dearmor -o /usr/share/keyrings/wezterm-fury.gpg
+echo 'deb [signed-by=/usr/share/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' | sudo tee /etc/apt/sources.list.d/wezterm.list
+sudo chmod 644 /usr/share/keyrings/wezterm-fury.gpg
+
+sudo apt update
+sudo apt install -y git \
+    mandoc \
+    ranger \
+    tmux \
+    ripgrep \
+    make \
+    cmake \
+    build-essential \
+    groff \
+    xz-utils \
+    curl \
+    pipx \
+    wezterm\
+    tree \
+    tio \
+    xsel \
+    xclip \
+    enscript \
+    python3-venv
+
+# Kept independently usable for session repairs without personal provisioning.
+"$SCRIPT_DIR/installmintdeps"
+
+# Optional session integration checkout; applications still build independently.
+# Installing the launcher does not register a session or modify ~/.xinitrc.
+DWM_SESSION_DIR=${DWM_SESSION_DIR:-"$HOME/.local/src/configure-sl"}
+if [[ -f $DWM_SESSION_DIR/Makefile && -f $DWM_SESSION_DIR/dwm-session ]]; then
+    sudo make -C "$DWM_SESSION_DIR" install
+    printf '%s\n' 'dwm launcher installed; register its LightDM entry separately (see session README).'
+    printf 'User defaults are opt-in: make -C "%s" install-user-config (without sudo).\n' "$DWM_SESSION_DIR"
+else
+    printf 'Session integration absent at %s; skipping.\n' "$DWM_SESSION_DIR"
+fi
+
+mkdir -p "$HOME/.local/bin" "$HOME/.config/tmux/plugins"
+if [[ ! -e $HOME/.config/tmux/plugins/tpm ]]; then
+    git clone https://github.com/tmux-plugins/tpm "$HOME/.config/tmux/plugins/tpm"
+fi
+
+sudo apt remove fzf
+rm -rf ~/.local/bin/fzf
+git clone --depth 1 https://github.com/junegunn/fzf.git ~/.local/bin/fzf
+printf "y\ny\ny\n" | ~/.local/bin/fzf/install
+
+sudo apt remove tldr
+sudo apt remove tealdeer
+pipx install tldr
+tldr --update
+
+update_fdfind
+FDFIND_LOC=$(command -v fd || command -v fdfind)
+FDFIND_LINK=$HOME/.local/bin/fd
+if [[ $FDFIND_LOC != "$FDFIND_LINK" ]]; then
+    echo "linking '$FDFIND_LOC' to '$FDFIND_LINK'"
+    ln -sfn "$FDFIND_LOC" "$FDFIND_LINK"
+fi
+
+# Generate a key interactively, but never overwrite an existing private key.
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+if [[ ! -s $HOME/.ssh/id_ed25519.pub ]]; then
+    if [[ -f $HOME/.ssh/id_ed25519 ]]; then
+        ssh-keygen -y -f "$HOME/.ssh/id_ed25519" > "$HOME/.ssh/id_ed25519.pub"
+    else
+        ssh-keygen -t ed25519 -f "$HOME/.ssh/id_ed25519"
+    fi
+fi
+
+# Make Python venv (a directory's size is not a valid environment check).
+if [[ ! -f $HOME/.local/bin/venv/pyvenv.cfg ]]; then
+    python3 -m venv "$HOME/.local/bin/venv"
+fi
+
+# # Lazygit
+# echo "installing lazygit"
+# curl -s https://api.github.com/repos/jesseduffield/lazygit/releases/latest | grep browser_download_url | grep linux_x86_64.tar.gz | cut -d '"' -f 4 | wget -qi -
+# mkdir -p $HOME/.local/bin
+# tar -xzf  "Needs work here"
+
+#install glow markdown viewer
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --yes --dearmor -o /etc/apt/keyrings/charm.gpg
+echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list
+sudo apt update && sudo apt install glow
+

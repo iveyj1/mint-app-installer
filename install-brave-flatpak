@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case ${1:-} in
+    -h|--help)
+        echo 'Usage: install-brave-flatpak'
+        echo 'Install Brave from Flathub system-wide; requires flatpak and sudo.'
+        exit 0 ;;
+    '') ;;
+    *) echo 'Usage: install-brave-flatpak' >&2; exit 2 ;;
+esac
+(($# == 0)) || { echo 'Unexpected arguments' >&2; exit 2; }
+sudo flatpak remote-add --system --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+sudo flatpak install --system flathub com.brave.Browser

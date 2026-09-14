@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Focused build/session dependencies; no repositories, dotfiles or services.
+set -euo pipefail
+case ${1:-} in
+    -h|--help)
+        echo 'Usage: installmintdeps'
+        echo 'Install Mint build dependencies and optional dwm session utilities.'
+        echo 'Run as your normal user; invokes sudo apt-get.'
+        exit 0 ;;
+    '') ;;
+    *) echo 'Usage: installmintdeps' >&2; exit 2 ;;
+esac
+(($# == 0)) || { echo 'Unexpected arguments' >&2; exit 2; }
+((EUID != 0)) || { echo 'Run as your normal user, not through sudo.' >&2; exit 1; }
+# shellcheck source=/dev/null
+. /etc/os-release
+[[ ${ID:-} == linuxmint ]] || { echo 'This installer is for Linux Mint.' >&2; exit 1; }
+
+sudo apt-get update
+sudo apt-get install -y \
+    build-essential pkg-config libx11-dev libxft-dev libxinerama-dev \
+    libx11-xcb-dev libxcb-res0-dev libfontconfig-dev libfreetype-dev ncurses-bin \
+    xinit x11-xserver-utils dbus-daemon xdg-utils policykit-1-gnome \
+    iw brightnessctl playerctl scrot xclip xsel

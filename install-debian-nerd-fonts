@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case ${1:-} in
+    -h|--help)
+        echo 'Usage: install-debian-nerd-fonts'
+        echo 'Install DroidSansMono and JetBrainsMono Nerd Fonts globally.'
+        echo 'Options via environment: FONT_ROOT, NERD_FONTS_RELEASE (latest or vX.Y.Z).'
+        exit 0 ;;
+    '') ;;
+    *) echo 'Usage: install-debian-nerd-fonts' >&2; exit 2 ;;
+esac
+(($# == 0)) || { echo 'Unexpected arguments' >&2; exit 2; }
+
+FONT_ROOT=${FONT_ROOT:-/usr/local/share/fonts/NerdFonts}
+NERD_FONTS_RELEASE=${NERD_FONTS_RELEASE:-latest}
+if [[ $NERD_FONTS_RELEASE == latest ]]; then
+    download_root=https://github.com/ryanoasis/nerd-fonts/releases/latest/download
+else
+    download_root="https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS_RELEASE"
+fi
+
+if [[ ! -r /etc/os-release ]]; then
+    echo "Cannot identify this system: /etc/os-release is missing" >&2
+    exit 1
+fi
+
+# shellcheck disable=SC1091
+. /etc/os-release
+case " ${ID:-} ${ID_LIKE:-} " in
+    *" linuxmint "*|*" debian "*|*" ubuntu "*) ;;
+    *)
+        echo "This installer supports Debian, Ubuntu, and Linux Mint systems." >&2
+        exit 1
+        ;;
+esac
+
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl unzip fontconfig
+
+install_nerd_font() {
+    local archive=$1
+    local family=$2
+    local destination="$FONT_ROOT/$archive"
+    local marker="$destination/.installed"
+
+    if [[ -f $marker ]] && sudo find "$destination" -type f \
+        \( -name '*.ttf' -o -name '*.otf' \) -print -quit 2>/dev/null |
+        grep -q .; then
+        echo "$family is already installed globally"
+        return
+    fi
+
+    (
+        local tmp extracted font count=0
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        extracted="$tmp/extracted"
+        mkdir -p "$extracted"
+
+        echo "Downloading $family"
+        curl -fL --retry 3 --retry-delay 2 \
+            -o "$tmp/$archive.zip" \
+            "$download_root/$archive.zip"
+        unzip -q "$tmp/$archive.zip" -d "$extracted"
+
+        sudo install -d -m 755 "$destination"
+        while IFS= read -r -d '' font; do
+            sudo install -m 644 "$font" "$destination/$(basename "$font")"
+            ((++count))
+        done < <(find "$extracted" -type f \
+            \( -name '*.ttf' -o -name '*.otf' \) -print0)
+
+        if ((count == 0)); then
+            echo "No font files found in $archive.zip" >&2
+            exit 1
+        fi
+
+        printf '%s\n' "$NERD_FONTS_RELEASE" | sudo tee "$marker" >/dev/null
+        sudo chmod 644 "$marker"
+        echo "Installed $family globally ($count files)"
+    )
+}
+
+install_nerd_font DroidSansMono 'DroidSansM Nerd Font Mono'
+install_nerd_font JetBrainsMono 'JetBrainsMono Nerd Font Mono'
+sudo fc-cache -f "$FONT_ROOT"
+
+echo "Global Nerd Font installation complete."

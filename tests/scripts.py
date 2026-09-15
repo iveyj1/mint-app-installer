@@ -101,6 +101,7 @@ class Scripts(unittest.TestCase):
         text = (ROOT / 'install-mint-apps').read_text()
         self.assertIn('"$SCRIPT_DIR/installmintdeps"', text)
         self.assertIn('$HOME/.local/src/configure-sl', text)
+        self.assertIn('install-launcher', text)
         self.assertNotIn('mint-void-suckless', text)
         self.assertNotIn('make install-session', text)
         for name in SCRIPTS + ('installmintdeps',):

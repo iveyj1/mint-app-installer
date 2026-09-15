@@ -82,7 +82,7 @@ sudo apt install -y git \
 # Installing the launcher does not register a session or modify ~/.xinitrc.
 DWM_SESSION_DIR=${DWM_SESSION_DIR:-"$HOME/.local/src/configure-sl"}
 if [[ -f $DWM_SESSION_DIR/Makefile && -f $DWM_SESSION_DIR/dwm-session ]]; then
-    sudo make -C "$DWM_SESSION_DIR" install
+    sudo make -C "$DWM_SESSION_DIR" install-launcher
     printf '%s\n' 'dwm launcher installed; register its LightDM entry separately (see session README).'
     printf 'User defaults are opt-in: make -C "%s" install-user-config (without sudo).\n' "$DWM_SESSION_DIR"
 else

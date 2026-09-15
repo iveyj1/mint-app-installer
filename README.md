@@ -45,11 +45,11 @@ required. Then, in `../configure-sl`:
 
 ```sh
 make check
-sudo make install           # launcher/private helpers only
+sudo make install-launcher  # launcher/private helpers only
 make install-user-config    # WITHOUT sudo; creates only missing user defaults
 # Review fonts and DPI in ~/.config/X11/machine.resources (example uses 11 pt/144 DPI).
 # Back up any existing dwm.desktop outside xsessions before explicitly registering:
-sudo make install-session
+sudo make install-lightdm-session
 ```
 
 Keep stock LightDM/Cinnamon entries and the default session. Do not restart

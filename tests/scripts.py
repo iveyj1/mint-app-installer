@@ -75,7 +75,7 @@ class Scripts(unittest.TestCase):
     def run_fd_function(self):
         # Only extract this existing function; never source the provisioning body.
         text = (ROOT / 'install-mint-apps').read_text()
-        function = 'update_fdfind() {' + text.split('update_fdfind() {', 1)[1].split('\n# Wezterm', 1)[0]
+        function = 'update_fdfind() {' + text.split('update_fdfind() {', 1)[1].split('\ninstall_tealdeer() {', 1)[0]
         return subprocess.run(['/bin/bash', '-c', 'set -euo pipefail\n' + function + '\nupdate_fdfind'],
                               env=self.env, capture_output=True, text=True, timeout=5)
 
@@ -96,6 +96,32 @@ class Scripts(unittest.TestCase):
         self.assertIn('apt-get install -y ' + str(self.base), calls)
         self.assertFalse(list(self.base.rglob('*.deb')))
         self.assertNotIn('remove', calls)
+
+    def test_tealdeer_migration(self):
+        text = (ROOT / 'install-mint-apps').read_text()
+        function = 'install_tealdeer() {' + text.split('install_tealdeer() {', 1)[1].split('\n# Check before', 1)[0]
+        for installed in (False, True):
+            with self.subTest(pipx_installed=installed):
+                self.mock('cargo', 'printf "cargo %s\\n" "$*" >> "$OUT"')
+                self.mock('pipx', 'if [ "$1" = list ]; then ' +
+                          ('echo "tldr 3.4.0"' if installed else ':') +
+                          '; else echo "pipx $*" >> "$OUT"; fi')
+                self.mock('ln', 'echo "ln $*" >> "$OUT"')
+                target = self.base / '.local/bin/tldr'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('#!/bin/sh\necho "tldr $*" >> "$OUT"\n')
+                target.chmod(0o755)
+                (self.base / 'calls').write_text('')
+                result = subprocess.run(
+                    ['/bin/bash', '-c', 'set -euo pipefail\nCARGO=cargo\n' + function + '\ninstall_tealdeer'],
+                    env=self.env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = (self.base / 'calls').read_text()
+                self.assertIn('cargo install tealdeer --locked --root ', calls)
+                self.assertEqual('pipx uninstall tldr' in calls, installed)
+                self.assertIn('apt remove -y tldr tealdeer', calls)
+                self.assertIn('tldr --update', calls)
+                self.assertNotIn('pipx install', calls)
 
     def test_checkout_wiring(self):
         text = (ROOT / 'install-mint-apps').read_text()

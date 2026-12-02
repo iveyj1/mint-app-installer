@@ -69,11 +69,15 @@ config target preserves existing files and symlinks; it does not manage dotrepo.
 ```
 
 Existing choices are retained: WezTerm and Charm/glow APT repositories, a source
-fzf install, pipx tldr, fd-musl 10.3.0 when the installed fd is older, TPM, Python
+fzf install, Cargo tealdeer, fd-musl 10.3.0 when the installed fd is older, TPM, Python
 venv, and SSH key setup. It is interactive and **not a general idempotent repair
 tool**: it removes/replaces fzf at `~/.local/bin/fzf`, removes distro tldr/tealdeer,
-and changes external package sources. curl, GnuPG, sudo and working networking
-must be available before adding those sources. The pinned fd download currently
+removes any pipx tldr installation, and changes external package sources.
+A current Rust toolchain (install via https://rustup.rs), curl, GnuPG, sudo and
+working networking must be available before running. Tealdeer is built with
+`cargo install tealdeer --locked` into `~/.local/share/tealdeer`, linked at
+`~/.local/bin/tldr`, and its cache updated using that explicit path. Keep
+`~/.local/bin` on PATH. This avoids the obsolete cache URL in Mint's APT version. The pinned fd download currently
 supports amd64; other architectures fail that step rather than install a wrong
 binary. Third-party downloads have not been exercised by the headless tests.
 
